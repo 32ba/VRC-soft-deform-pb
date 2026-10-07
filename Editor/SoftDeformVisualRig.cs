@@ -25,11 +25,14 @@ namespace SoftDeformPB.Editor
             var visualRoot = new GameObject(rootName).transform;
             visualRoot.SetParent(physicalRoot, false);
             visualRoot.gameObject.layer = physicalRoot.gameObject.layer;
-            Complete(context, physicalRoot, visualRoot);
+            // Keep mesh references on the authored bones until MA has applied Scale Adjuster
+            // and merged the outfit. Remapping the body early would bypass its scale proxies.
+            Complete(context, physicalRoot, visualRoot, remapRenderers: false);
             return visualRoot;
         }
 
-        public static void Complete(BuildContext context, Transform physicalRoot, Transform visualRoot)
+        public static void Complete(BuildContext context, Transform physicalRoot, Transform visualRoot,
+            bool remapRenderers = true)
         {
             var avatar = context.AvatarRootObject;
             var renderers = avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true);
@@ -97,6 +100,8 @@ namespace SoftDeformPB.Editor
                 if (!ignored.Contains(visualRoot)) ignored.Add(visualRoot);
                 physBone.ignoreTransforms = ignored;
             }
+
+            if (!remapRenderers) return;
 
             foreach (var renderer in renderers)
             {

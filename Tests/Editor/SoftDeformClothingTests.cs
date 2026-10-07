@@ -14,6 +14,129 @@ namespace SoftDeformPB.Tests.Editor
 {
     public sealed class SoftDeformClothingTests
     {
+        [TestCase(false, false, true)]
+        [TestCase(false, true, false)]
+        [TestCase(true, false, false)]
+        [TestCase(true, true, true)]
+        public void MergeArmature_ScaleAdjustersPreserveRestFitAndSharedDeformation(
+            bool scaleDescendants, bool differentOutfitScale, bool outfitActive)
+        {
+            var avatar = new GameObject("Scaled clothing test");
+            GameObject reference = null;
+            var mesh = new Mesh { name = "Scaled clothing skin" };
+            var expected = new Mesh();
+            var actual = new Mesh();
+            try
+            {
+                avatar.AddComponent<Animator>();
+                avatar.AddComponent<VRCAvatarDescriptor>();
+                Transform Bone(Transform parent, string name, Vector3 position)
+                {
+                    var bone = new GameObject(name).transform;
+                    bone.SetParent(parent, false);
+                    bone.localPosition = position;
+                    return bone;
+                }
+                var chest = Bone(avatar.transform, "Chest", Vector3.up);
+                var left = Bone(chest, "Left", new Vector3(-0.1f, 0, 0.1f));
+                var leftTip = Bone(left, "Tip", Vector3.forward * 0.1f);
+                var right = Bone(chest, "Right", new Vector3(0.1f, 0, 0.1f));
+                var rightTip = Bone(right, "Tip", Vector3.forward * 0.1f);
+                left.gameObject.AddComponent<VRCPhysBone>().radius = 0.01f;
+                right.gameObject.AddComponent<VRCPhysBone>().radius = 0.01f;
+                var outfit = Bone(avatar.transform, "Outfit", Vector3.zero);
+                var armature = Bone(outfit, "Armature", chest.localPosition);
+                var clothLeft = Bone(armature, "Left", left.localPosition);
+                var clothLeftTip = Bone(clothLeft, "Tip", leftTip.localPosition);
+                var clothRight = Bone(armature, "Right", right.localPosition);
+                var clothRightTip = Bone(clothRight, "Tip", rightTip.localPosition);
+                var merge = armature.gameObject.AddComponent<ModularAvatarMergeArmature>();
+                merge.LockMode = ArmatureLockMode.NotLocked;
+                merge.mergeTarget.Set(chest.gameObject);
+                var bodyBones = new[] { left, leftTip, right, rightTip };
+                var clothBones = new[] { clothLeft, clothLeftTip, clothRight, clothRightTip };
+                var bodyScale = new Vector3(1.25f, 1.3f, 1.3f);
+                var clothScale = differentOutfitScale ? new Vector3(1.4f, 1.15f, 1.2f) : bodyScale;
+                for (int i = 0; i < bodyBones.Length; i++)
+                {
+                    if (i % 2 != 0 && !scaleDescendants) continue;
+                    bodyBones[i].gameObject.AddComponent<ModularAvatarScaleAdjuster>().Scale = bodyScale;
+                    clothBones[i].gameObject.AddComponent<ModularAvatarScaleAdjuster>().Scale = clothScale;
+                }
+
+                // Vertices away from the pivot reveal a missing scale; pivot-only vertices do not.
+                mesh.vertices = bodyBones.Select(b => b.position + new Vector3(0.02f, 0.03f, 0.04f)).ToArray();
+                mesh.triangles = new[] { 0, 1, 2, 1, 3, 2 };
+                mesh.boneWeights = Enumerable.Range(0, 4).Select(i => new BoneWeight { boneIndex0 = i, weight0 = 1 }).ToArray();
+                mesh.bindposes = bodyBones.Select(b => b.worldToLocalMatrix).ToArray();
+                mesh.RecalculateBounds();
+                SkinnedMeshRenderer Skin(Transform parent, string name, Transform[] bones)
+                {
+                    var skin = Bone(parent, name, Vector3.zero).gameObject.AddComponent<SkinnedMeshRenderer>();
+                    skin.sharedMesh = mesh;
+                    skin.bones = bones;
+                    skin.rootBone = bones[0];
+                    return skin;
+                }
+                var body = Skin(avatar.transform, "Body", bodyBones);
+                var clothes = Skin(outfit, "Clothes", clothBones);
+                outfit.gameObject.SetActive(outfitActive);
+                var bindposes = mesh.bindposes;
+                var weights = mesh.boneWeights;
+
+                // MA's own output is the reference for each renderer's authored fit.
+                reference = Object.Instantiate(avatar);
+                using (new OverrideTemporaryDirectoryScope(null))
+                    Assert.That(AvatarProcessor.ProcessAvatar(reference, AmbientPlatform.CurrentPlatform).Successful, Is.True);
+                var referenceBody = reference.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+                var referenceClothes = reference.transform.Find("Outfit/Clothes").GetComponent<SkinnedMeshRenderer>();
+                var setup = avatar.AddComponent<SoftDeformPBSetup>();
+                setup.leftBreast = left; setup.rightBreast = right; setup.responseSamples = 3;
+                setup.rootMotionMaxOffset = 0;
+                setup.secondaryMotionStrength = 0;
+                using (new OverrideTemporaryDirectoryScope(null))
+                    Assert.That(AvatarProcessor.ProcessAvatar(avatar, AmbientPlatform.CurrentPlatform).Successful, Is.True);
+                var visualLeft = left.GetComponentsInChildren<Transform>().Single(t => t.name == "SoftDeformPB Visual Left");
+                var visualRight = right.GetComponentsInChildren<Transform>().Single(t => t.name == "SoftDeformPB Visual Right");
+
+                void CheckVertices(SkinnedMeshRenderer baseline, SkinnedMeshRenderer result, bool deformed)
+                {
+                    baseline.BakeMesh(expected);
+                    result.BakeMesh(actual);
+                    for (int i = 0; i < expected.vertexCount; i++)
+                    {
+                        var point = expected.vertices[i];
+                        if (deformed)
+                        {
+                            var physical = i < 2 ? left : right;
+                            var visual = i < 2 ? visualLeft : visualRight;
+                            point = visual.TransformPoint(physical.InverseTransformPoint(point));
+                        }
+                        Assert.That(Vector3.Distance(actual.vertices[i], point), Is.LessThan(0.00001f),
+                            result.name + " vertex " + i + (deformed ? " deformed" : " at rest"));
+                    }
+                }
+                CheckVertices(referenceBody, body, false);
+                CheckVertices(referenceClothes, clothes, false);
+                visualLeft.localScale = visualRight.localScale = new Vector3(1.2f, 0.9f, 0.85f);
+                visualLeft.localRotation = visualRight.localRotation = Quaternion.Euler(7, -3, 2);
+                SoftDeformNativeConstraints.Evaluate(avatar);
+                CheckVertices(referenceBody, body, true);
+                CheckVertices(referenceClothes, clothes, true);
+                Assert.That(mesh.bindposes, Is.EqualTo(bindposes));
+                Assert.That(mesh.boneWeights, Is.EqualTo(weights));
+                Assert.That(outfit.gameObject.activeSelf, Is.EqualTo(outfitActive));
+            }
+            finally
+            {
+                if (reference != null) Object.DestroyImmediate(reference);
+                Object.DestroyImmediate(avatar);
+                Object.DestroyImmediate(mesh);
+                Object.DestroyImmediate(expected);
+                Object.DestroyImmediate(actual);
+            }
+        }
+
         [TestCase(false, false, true, false, false)]
         [TestCase(true, false, true, false, false)]
         [TestCase(false, true, true, false, false)]
