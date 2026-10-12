@@ -38,6 +38,7 @@ namespace SoftDeformPB.Editor
                     .Run(SoftDeformClothingPass.Instance);
                 s.Run(SoftDeformVisualScalePass.Instance);
                 s.Run(SoftDeformParallelReferencePass.Instance);
+                s.Run(SoftDeformCollisionPass.Instance);
                 s.Run(SoftDeformAnimationConflictPass.Instance);
             });
             InPhase(BuildPhase.PlatformFinish).WithRequiredExtension(typeof(AnimatorServicesContext), s =>
@@ -132,10 +133,7 @@ namespace SoftDeformPB.Editor
             foreach (var setup in setups)
             {
                 if (clothingLimits.TryGetValue(setup, out var limits)) limits.Apply(setup);
-                var leftChain = SoftDeformRigGeometry.Capture(setup.leftBreast,
-                    FindExistingPhysBone(context.AvatarRootObject.transform, setup, setup.leftBreast));
-                var rightChain = SoftDeformRigGeometry.Capture(setup.rightBreast,
-                    FindExistingPhysBone(context.AvatarRootObject.transform, setup, setup.rightBreast));
+                SoftDeformCollisionPass.Schedule(context, setup);
                 bool usesSharedGravitySensor = TryCreateSharedGravitySensors(
                     context.AvatarRootObject.transform,
                     setup,
@@ -161,7 +159,6 @@ namespace SoftDeformPB.Editor
                     "Right",
                     "R",
                     limits != null);
-                SoftDeformCollisionRig.Create(context.AvatarRootObject, leftChain, rightChain, setup);
                 int driverCount = setup.rootMotionMaxOffset > 0.0f ? 4 : 0;
                 Debug.Log(
                     usesSharedGravitySensor

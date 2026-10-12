@@ -68,7 +68,8 @@ namespace SoftDeformPB.Editor
                 // Validate this setup separately so an error on another Setup does not hide its geometry.
                 SoftDeformPBGeneratePass.ValidateSetup(avatar.transform, setup, new HashSet<Transform>());
                 report.Chains = new[] { setup.leftBreast, setup.rightBreast }.Select(t =>
-                    SoftDeformRigGeometry.Capture(t, SoftDeformPBGeneratePass.FindExistingPhysBone(avatar.transform, setup, t))).ToArray();
+                    SoftDeformRigGeometry.Capture(t, SoftDeformPBGeneratePass.FindExistingPhysBone(avatar.transform, setup, t),
+                        SoftDeformCollisionPass.RadiusMultiplier(t, SoftDeformCollisionPass.Adjustment(t)))).ToArray();
                 float reach = report.Chains.Min(c => c.Frame.InverseTransformVector(c.Direction * c.Reach).magnitude);
                 report.SuggestedTravel = Mathf.Clamp(reach * 0.08f, 0, 0.05f);
                 report.SuggestedSpread = Mathf.Clamp(reach * 0.06f, 0, 0.03f);

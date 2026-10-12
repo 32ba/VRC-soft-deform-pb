@@ -1,7 +1,7 @@
 # Soft Deform PB
 
 Soft Deform PB adds soft deformation and posture response to existing breast
-PhysBones on VRChat PC avatars. Version: `0.0.1`.
+PhysBones on VRChat PC avatars. Version: `0.0.2`.
 
 ## Requirements
 
@@ -37,6 +37,14 @@ A Git client must be installed for this method. See
 Use Modular Avatar Merge Armature for clothing as usual. Clothing must have
 weights mapped to the selected breast bones. Add **Soft Deform PB Clothing
 Support** to an outfit when it needs tighter movement limits.
+
+Scale Adjusters on the selected breast roots also adjust the generated build's
+PhysBone collision radius and outer hand-contact sensor. Torso and opposing
+supports are fitted after Modular Avatar processing. This preserves the physical
+bone positions, endpoints, radius curve, and interaction permissions. Nonuniform
+scales use an enclosing sphere, not an exact mesh-surface fit; verify touch and
+grabbing in VRChat. Per-child Scale Adjusters and animated changes to visual-only
+scale are not used to reshape the PhysBone radius along the chain.
 
 - [Tuning workflow](Docs~/motion-tuning.md)
 - [Motion preview and comparison](Docs~/motion-quality-check.md)

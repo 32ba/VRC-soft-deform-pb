@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using nadena.dev.modular_avatar.core;
 using nadena.dev.ndmf;
 using nadena.dev.ndmf.platform;
 using NUnit.Framework;
@@ -8,6 +9,7 @@ using UnityEngine;
 using VRC.Dynamics;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Dynamics.Constraint.Components;
+using VRC.SDK3.Dynamics.Contact.Components;
 using VRC.SDK3.Dynamics.PhysBone.Components;
 using Object = UnityEngine.Object;
 
@@ -15,6 +17,74 @@ namespace SoftDeformPB.Tests.Editor
 {
     public sealed class SoftDeformSafetyAndCollisionTests
     {
+        [TestCase(1f, 1f, 1f, true)]
+        [TestCase(2f, 2f, 2f, true)]
+        [TestCase(0.5f, 0.5f, 0.5f, false)]
+        [TestCase(1.25f, 1.3f, 1.3f, true)]
+        [TestCase(-1.25f, 1.3f, 1.3f, false)]
+        public void ScaleAdjuster_FitsHandRadiusAndSupportsWithoutChangingPhysicalPose(
+            float x, float y, float z, bool children)
+        {
+            var setup = Avatar(children);
+            var avatar = setup.gameObject;
+            try
+            {
+                setup.lateralCompressionDepth = 0.2f;
+                setup.reuseTorsoColliders = false;
+                avatar.transform.localScale = Vector3.one * 0.8f;
+                var left = setup.leftBreast;
+                var right = setup.rightBreast;
+                var adjustment = new Vector3(x, y, z);
+                left.gameObject.AddComponent<ModularAvatarScaleAdjuster>().Scale = adjustment;
+                right.gameObject.AddComponent<ModularAvatarScaleAdjuster>().Scale = new Vector3(1, 1.4f, 1);
+                left.localScale = new Vector3(1.2f, 0.8f, 1.1f);
+                var pb = left.GetComponent<VRCPhysBone>();
+                pb.allowCollision = VRCPhysBoneBase.AdvancedBool.Other;
+                pb.collisionFilter.allowSelf = true;
+                pb.collisionFilter.allowOthers = false;
+                pb.allowGrabbing = VRCPhysBoneBase.AdvancedBool.True;
+                pb.radiusCurve = AnimationCurve.Linear(0, 0.5f, 1, 1);
+                if (!children)
+                    foreach (var physical in new[] { left, right })
+                        physical.GetComponent<VRCPhysBone>().endpointPosition = Vector3.forward * 0.1f;
+                float originalRadius = pb.radius;
+                float expectedRadius = originalRadius * Mathf.Max(1.2f * Mathf.Abs(x), 0.8f * Mathf.Abs(y), 1.1f * Mathf.Abs(z)) / 1.2f;
+                var origin = left.position;
+                var scale = left.localScale;
+                var endpoint = pb.endpointPosition;
+                var originalTip = children ? left.GetChild(0).position : left.TransformPoint(endpoint);
+                var report = SoftDeformFitDiagnostics.Analyze(setup, false);
+                Assert.That(report.Valid, Is.True);
+                Assert.That(pb.radius, Is.EqualTo(originalRadius), "Fit preview must not mutate the source");
+                using (new OverrideTemporaryDirectoryScope(null))
+                    Assert.That(AvatarProcessor.ProcessAvatar(avatar, AmbientPlatform.CurrentPlatform).Successful, Is.True);
+                Assert.That(pb.radius, Is.EqualTo(expectedRadius).Within(1e-6f));
+                Assert.That(pb.CalcRadius(0), Is.EqualTo(expectedRadius * 0.5f).Within(1e-6f));
+                Assert.That(Vector3.Distance(left.position, origin), Is.LessThan(1e-6f));
+                Assert.That(left.localScale, Is.EqualTo(scale));
+                Assert.That(pb.endpointPosition, Is.EqualTo(endpoint));
+                Assert.That(Vector3.Distance(children ? left.Find("Tip").position : left.TransformPoint(endpoint), originalTip), Is.LessThan(1e-6f));
+                Assert.That(pb.allowCollision, Is.EqualTo(VRCPhysBoneBase.AdvancedBool.Other));
+                Assert.That(pb.collisionFilter.allowSelf, Is.True);
+                Assert.That(pb.collisionFilter.allowOthers, Is.False);
+                Assert.That(pb.allowGrabbing, Is.EqualTo(VRCPhysBoneBase.AdvancedBool.True));
+                var chain = SoftDeformRigGeometry.Capture(left, pb);
+                var torso = pb.colliders.OfType<VRCPhysBoneCollider>().Single(c => c.name == "SoftDeformPB Torso Support Left");
+                Assert.That(torso.transform.parent, Is.SameAs(avatar.transform));
+                Assert.That(Vector3.Distance(torso.transform.position, report.Torso[0].Center), Is.LessThan(1e-5f));
+                foreach (var sample in chain.Samples)
+                    foreach (var collider in pb.colliders.OfType<VRCPhysBoneCollider>())
+                        Assert.That(SoftDeformCollisionRig.SignedDistance(collider, sample.Position) - sample.Radius, Is.GreaterThan(0));
+                var touch = avatar.GetComponentsInChildren<VRCContactReceiver>(true).Single(c => c.parameter == pb.parameter + "_OuterTouch");
+                var direction = Vector3.forward * 0.1f;
+                Assert.That(Vector3.Distance(touch.position, Vector3.Scale(direction * 0.65f + Vector3.left * 0.018f, adjustment)), Is.LessThan(1e-6f));
+                Assert.That(touch.radius, Is.EqualTo(0.03f * expectedRadius / originalRadius).Within(1e-6f));
+                var inward = avatar.GetComponentsInChildren<VRCContactReceiver>(true).Single(c => c.parameter == pb.parameter + "_Inward");
+                Assert.That(inward.position, Is.EqualTo(direction));
+            }
+            finally { Object.DestroyImmediate(avatar); }
+        }
+
         private static SoftDeformPBSetup Avatar(bool children = true)
         {
             var avatar = new GameObject("Safety collision test");

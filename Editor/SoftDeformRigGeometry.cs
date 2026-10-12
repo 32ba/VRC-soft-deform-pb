@@ -55,7 +55,7 @@ namespace SoftDeformPB.Editor
             return Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
         }
 
-        public static Chain Capture(Transform root, VRCPhysBone physBone)
+        public static Chain Capture(Transform root, VRCPhysBone physBone, float radiusMultiplier = 1)
         {
             var segments = new List<(Vector3 from, Vector3 to, float distance, float length)>();
             void Visit(Transform bone, float distance)
@@ -86,7 +86,7 @@ namespace SoftDeformPB.Editor
                     float t = step / 16.0f;
                     float normalizedLength = (segment.distance + t * segment.length) / maximumDistance;
                     samples.Add(new Sample(Vector3.Lerp(segment.from, segment.to, t),
-                        Mathf.Max(0, physBone.CalcRadius(normalizedLength)) * scale));
+                        Mathf.Max(0, physBone.CalcRadius(normalizedLength)) * scale * radiusMultiplier));
                 }
             return new Chain
             {

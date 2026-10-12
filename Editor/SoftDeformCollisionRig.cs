@@ -9,6 +9,20 @@ namespace SoftDeformPB.Editor
 {
     internal static class SoftDeformCollisionRig
     {
+        internal sealed class Settings
+        {
+            public bool reuseTorsoColliders;
+            public float torsoSupportClearance, opposingColliderCenter, opposingColliderCoverage;
+
+            public static implicit operator Settings(SoftDeformPBSetup setup) => new Settings
+            {
+                reuseTorsoColliders = setup.reuseTorsoColliders,
+                torsoSupportClearance = setup.torsoSupportClearance,
+                opposingColliderCenter = setup.opposingColliderCenter,
+                opposingColliderCoverage = setup.opposingColliderCoverage
+            };
+        }
+
         internal sealed class Support
         {
             public Vector3 Center;
@@ -19,7 +33,7 @@ namespace SoftDeformPB.Editor
             public bool SharedWithLeft;
         }
 
-        public static void Create(GameObject avatar, SoftDeformRigGeometry.Chain left, SoftDeformRigGeometry.Chain right, SoftDeformPBSetup setup)
+        public static void Create(GameObject avatar, SoftDeformRigGeometry.Chain left, SoftDeformRigGeometry.Chain right, Settings setup)
         {
             // Plan all supports before allocating colliders. The Inspector uses these same functions.
             var torso = PlanTorsos(avatar, left, right, setup);
@@ -33,7 +47,7 @@ namespace SoftDeformPB.Editor
         }
 
         internal static Support[] PlanTorsos(GameObject avatar, SoftDeformRigGeometry.Chain left,
-            SoftDeformRigGeometry.Chain right, SoftDeformPBSetup setup)
+            SoftDeformRigGeometry.Chain right, Settings setup)
         {
             var a = PlanTorso(avatar, left, right, setup);
             var b = PlanTorso(avatar, right, left, setup);
@@ -49,7 +63,7 @@ namespace SoftDeformPB.Editor
         }
 
         internal static Support PlanTorso(GameObject avatar, SoftDeformRigGeometry.Chain chain,
-            SoftDeformRigGeometry.Chain other, SoftDeformPBSetup setup)
+            SoftDeformRigGeometry.Chain other, Settings setup)
         {
             float margin = chain.Reach * (0.015f + setup.torsoSupportClearance);
             bool Suitable(VRCPhysBoneCollider candidate)
@@ -94,7 +108,7 @@ namespace SoftDeformPB.Editor
         }
 
         internal static Support PlanOpposing(SoftDeformRigGeometry.Chain owner,
-            SoftDeformRigGeometry.Chain receiver, SoftDeformPBSetup setup)
+            SoftDeformRigGeometry.Chain receiver, Settings setup)
         {
             Vector3 center = owner.Origin + owner.Direction * owner.Reach * setup.opposingColliderCenter;
             float margin = Mathf.Min(owner.Reach, receiver.Reach) * 0.015f;
