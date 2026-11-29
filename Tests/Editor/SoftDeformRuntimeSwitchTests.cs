@@ -73,7 +73,7 @@ namespace SoftDeformPB.Tests.Editor
             Process();
 
             var descriptor = avatar.GetComponent<VRCAvatarDescriptor>();
-            foreach (string name in new[] { "SoftDeformPB_SoftOff", "SoftDeformPB_PhysBoneOff" })
+            foreach (string name in new[] { "SoftDeformPB_SoftOff", "SoftDeformPB_PhysBoneOff", "SoftDeformPB_ContactOff" })
             {
                 var parameter = descriptor.expressionParameters.parameters.Single(p => p.name == name);
                 Assert.That(parameter.valueType, Is.EqualTo(VRCExpressionParameters.ValueType.Bool));
@@ -84,12 +84,12 @@ namespace SoftDeformPB.Tests.Editor
             var folder = descriptor.expressionsMenu.controls.Single(c => c.name == "Soft Deform PB");
             Assert.That(folder.type, Is.EqualTo(VRCExpressionsMenu.Control.ControlType.SubMenu));
             Assert.That(folder.subMenu.controls.Select(c => c.parameter.name),
-                Is.EquivalentTo(new[] { "SoftDeformPB_SoftOff", "SoftDeformPB_PhysBoneOff" }));
+                Is.EquivalentTo(new[] { "SoftDeformPB_SoftOff", "SoftDeformPB_PhysBoneOff", "SoftDeformPB_ContactOff" }));
 
             AnimatorController fx = Fx();
             var generated = fx.layers.Where(layer => layer.stateMachine.states.Any(s => s.state.name == "Soft Deform Off")).ToArray();
-            // Shape, posture root, and parallel retention for each side.
-            Assert.That(generated, Has.Length.EqualTo(6));
+            // Body contact, shape, posture root, and parallel retention for each side.
+            Assert.That(generated, Has.Length.EqualTo(8));
             foreach (var layer in generated)
             {
                 var states = layer.stateMachine.states.Select(s => s.state).ToArray();

@@ -103,7 +103,7 @@ namespace SoftDeformPB.Tests.Editor
             try
             {
                 var animator = Build(avatar);
-                var receivers = avatar.GetComponentsInChildren<VRCContactReceiver>(true);
+                var receivers = avatar.GetComponentsInChildren<VRCContactReceiver>(true).Where(r => !r.parameter.EndsWith(SoftDeformPB.Editor.SoftDeformBodyContact.ParameterSuffix)).ToArray();
                 var upward = receivers.Where(r => r.parameter.EndsWith("_GravityUpward")).ToArray();
                 Assert.That(upward.Length, Is.EqualTo(split ? 2 : 1));
                 Assert.That(receivers.Length, Is.EqualTo(split ? 6 : 3));

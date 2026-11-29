@@ -298,10 +298,12 @@ namespace SoftDeformPB.Editor
                     if (selected.ContainsKey(prefix))
                         throw BuildError(setup, $"Duplicate PhysBone parameter prefix '{prefix}' on '{selected[prefix].name}' and '{pb.name}'. Each chain needs distinct Squish/Stretch values.");
                     selected.Add(prefix, pb);
-                    if (SoftDeformCompressionRig.Enabled(setup))
-                        foreach (string suffix in new[] { "_Inward", "_OuterTouch" })
-                            if (avatar.GetComponentsInChildren<VRCContactReceiver>(true).Any(r => r.parameter == prefix + suffix))
-                                throw BuildError(setup, $"Contact receiver already writes generated parameter '{prefix + suffix}'. Choose a distinct PhysBone parameter prefix.");
+                    var suffixes = new List<string>();
+                    if (SoftDeformCompressionRig.Enabled(setup)) suffixes.AddRange(new[] { "_Inward", "_OuterTouch" });
+                    if (SoftDeformBodyContact.Enabled(setup)) suffixes.Add(SoftDeformBodyContact.ParameterSuffix);
+                    foreach (string suffix in suffixes)
+                        if (avatar.GetComponentsInChildren<VRCContactReceiver>(true).Any(r => r.parameter == prefix + suffix))
+                            throw BuildError(setup, $"Contact receiver already writes generated parameter '{prefix + suffix}'. Choose a distinct PhysBone parameter prefix.");
                 }
             }
             foreach (var other in avatar.GetComponentsInChildren<VRCPhysBone>(true))
@@ -356,6 +358,8 @@ namespace SoftDeformPB.Editor
             string fallbackPrefix = SanitizeParameterPrefix(setup.parameterPrefix) + "_" + sideSuffix;
             string prefix = PrepareExistingPhysBone(existingPhysBone, setup, fallbackPrefix, clothingSupport);
             if (clothingSupport) SoftDeformClothingLimits.ConfigurePrimary(existingPhysBone);
+            SoftDeformBodyContact.Create(context, setup, target, existingPhysBone, prefix,
+                SanitizeParameterPrefix(setup.parameterPrefix), sideName);
             float longitudinalOutwardSign = GetAxis(direction, axes.Longitudinal) < 0.0f ? -1.0f : 1.0f;
             Vector3 horizontalAxisInParent = AxisInParent(target, axes.Horizontal);
             Vector3 rootMotionHorizontalAxis = Vector3.Dot(horizontalAxisInParent, target.localPosition) < 0.0f

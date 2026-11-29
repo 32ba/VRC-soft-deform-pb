@@ -67,7 +67,8 @@ namespace SoftDeformPB.Editor
             var switchObject = new GameObject("SoftDeformPB Runtime Switch " + prefix);
             switchObject.transform.SetParent(avatar.transform, false);
             AddSwitchLayer(context, avatar, switchObject, setup.name, softOff, physBoneOff, generatedBones, primary, staticWeights);
-            AddMenu(switchObject, softOff, physBoneOff);
+            AddMenu(switchObject, softOff, physBoneOff,
+                SoftDeformBodyContact.Enabled(setup) ? prefix + SoftDeformBodyContact.OffSuffix : null);
         }
 
         private static IEnumerable<AnimationClip> AddOffStates(BuildContext context, AnimatorController controller,
@@ -188,7 +189,7 @@ namespace SoftDeformPB.Editor
         private static string Path(GameObject avatar, Transform target) =>
             AnimationUtility.CalculateTransformPath(target, avatar.transform);
 
-        private static void AddMenu(GameObject switchObject, string softOff, string physBoneOff)
+        private static void AddMenu(GameObject switchObject, string softOff, string physBoneOff, string contactOff)
         {
             switchObject.AddComponent<ModularAvatarMenuInstaller>();
             var folder = switchObject.AddComponent<ModularAvatarMenuItem>();
@@ -200,6 +201,7 @@ namespace SoftDeformPB.Editor
             folder.MenuSource = SubmenuSource.Children;
             Toggle(switchObject.transform, "柔らか変形OFF", softOff);
             Toggle(switchObject.transform, "PhysBone OFF", physBoneOff);
+            if (contactOff != null) Toggle(switchObject.transform, "他の人との接触OFF", contactOff);
         }
 
         private static void Toggle(Transform parent, string label, string parameter)

@@ -75,7 +75,8 @@ namespace SoftDeformPB.Editor
             { "opposingColliderCenter", new Entry("反対側の支えの位置", "付け根側に置く", "先端側に置く") },
             { "responseSamples", new Entry("形の応答のサンプル数", "生成するカーブが粗い", "細かく補間する。物理のフレームレートは変わらない") },
             { "parameterPrefix", new Entry("生成パラメーターの接頭辞", "生成する名前を識別するもの。揺れの見た目には影響しません。") },
-            { "generateMenu", new Entry("ゲーム内メニューを追加", "ON: 『柔らか変形OFF』『PhysBone OFF』の切り替えを追加。同期パラメーターを2つ使います。") }
+            { "bodyContactDepth", new Entry("他の人の頭・体で押される深さ", "押されない（0で無効）", "深く押される。最大つぶれの範囲内") },
+            { "generateMenu", new Entry("ゲーム内メニューを追加", "ON: 『柔らか変形OFF』『PhysBone OFF』『他の人との接触OFF』の切り替えを追加。同期パラメーターを最大3つ使います。") }
         };
 
         private static readonly string[] Goals =

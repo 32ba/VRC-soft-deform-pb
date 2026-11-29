@@ -122,11 +122,15 @@ namespace SoftDeformPB
         [Tooltip("Position of the opposing support sphere along the chain's forward reach. Its radius remains capped by clearance from the other chain.")]
         [Range(0.05f, 0.95f)] public float opposingColliderCenter = 0.5f;
 
+        [Header("Contact with other players")]
+        [Tooltip("How far another player's head or torso pushes the tip toward the body, as a fraction of forward reach. Hands already collide with the PhysBone directly. The shape follows through the PhysBone's Squish, so Max Squish and Minimum Compression Ratio still apply. Zero disables it and its menu toggle.")]
+        [Range(0.0f, 0.5f)] public float bodyContactDepth = 0.3f;
+
         [Header("Generated parameter prefix")]
         public string parameterPrefix = "SoftDeformPB";
 
         [Header("In-game menu")]
-        [Tooltip("Install a Soft Deform PB submenu with synced, saved toggles: one returns the selected bones to plain PhysBones, the other also disables them. Uses two synced Bool parameters.")]
+        [Tooltip("Install a Soft Deform PB submenu with synced, saved toggles: one returns the selected bones to plain PhysBones, another also disables them, and a third turns off contact with other players when it is enabled. Uses up to three synced Bool parameters.")]
         public bool generateMenu = true;
 
         public void UseGravityTrialDefaults()

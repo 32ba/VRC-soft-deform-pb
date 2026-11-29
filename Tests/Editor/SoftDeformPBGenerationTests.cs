@@ -369,7 +369,7 @@ namespace SoftDeformPB.Tests.Editor
                 Assert.That(gravitySenders.All(sender => !sender.localOnly), Is.True);
                 Assert.That(gravitySenders.All(sender => sender.shapeType == ContactBase.ShapeType.Sphere), Is.True);
 
-                var gravityReceivers = avatar.GetComponentsInChildren<VRCContactReceiver>(true);
+                var gravityReceivers = avatar.GetComponentsInChildren<VRCContactReceiver>(true).Where(r => !r.parameter.EndsWith(SoftDeformPB.Editor.SoftDeformBodyContact.ParameterSuffix)).ToArray();
                 Assert.That(gravityReceivers, Has.Length.EqualTo(3));
                 Assert.That(gravityReceivers.All(receiver => !receiver.localOnly), Is.True);
                 Assert.That(gravityReceivers.All(receiver => receiver.allowSelf && !receiver.allowOthers), Is.True);
@@ -445,7 +445,7 @@ namespace SoftDeformPB.Tests.Editor
                     Assert.That(chord, Is.EqualTo(maxOffset).Within(0.000001f));
                     Assert.That(driver.CalcGravityFalloff(1.0f), Is.EqualTo(1.0f));
                 }
-                Assert.That(avatar.GetComponentsInChildren<VRCContactReceiver>(true), Has.Length.EqualTo(3));
+                Assert.That(avatar.GetComponentsInChildren<VRCContactReceiver>(true).Where(r => !r.parameter.EndsWith(SoftDeformPB.Editor.SoftDeformBodyContact.ParameterSuffix)).ToArray(), Has.Length.EqualTo(3));
                 var fx = (AnimatorController)descriptor.baseAnimationLayers
                     .Single(layer => layer.type == VRCAvatarDescriptor.AnimLayerType.FX).animatorController;
                 const string path = "Chest/SoftDeformPB Motion Root Left/SoftDeformPB Motion Pivot Left/SoftDeformPB Motion Rotation Left/SoftDeformPB Motion Restore Left/Breast_L/SoftDeformPB Visual Left";
@@ -539,7 +539,7 @@ namespace SoftDeformPB.Tests.Editor
                 Assert.That(avatar.GetComponentsInChildren<VRCPositionConstraint>(true), Has.Length.EqualTo(2));
                 Assert.That(avatar.GetComponentsInChildren<VRCPhysBone>(true), Has.Length.EqualTo(8));
                 Assert.That(avatar.GetComponentsInChildren<VRCContactSender>(true), Has.Length.EqualTo(2));
-                Assert.That(avatar.GetComponentsInChildren<VRCContactReceiver>(true), Has.Length.EqualTo(6));
+                Assert.That(avatar.GetComponentsInChildren<VRCContactReceiver>(true).Where(r => !r.parameter.EndsWith(SoftDeformPB.Editor.SoftDeformBodyContact.ParameterSuffix)).ToArray(), Has.Length.EqualTo(6));
 
                 var descriptor = avatar.GetComponent<VRCAvatarDescriptor>();
                 var fxController = descriptor.baseAnimationLayers
