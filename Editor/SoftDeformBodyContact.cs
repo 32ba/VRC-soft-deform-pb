@@ -55,8 +55,7 @@ namespace SoftDeformPB.Editor
             string prefix, string switchPrefix, string side)
         {
             if (!Enabled(setup)) return;
-            Vector3 adjustment = SoftDeformCollisionPass.Adjustment(bone);
-            var chain = SoftDeformRigGeometry.Capture(bone, pb, SoftDeformCollisionPass.RadiusMultiplier(bone, adjustment));
+            var chain = SoftDeformArmCollision.CaptureFitted(bone, pb);
             var layout = Plan(chain, setup.bodyContactDepth);
             Transform parent = bone.parent;
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SoftDeformPB
@@ -121,6 +122,14 @@ namespace SoftDeformPB
         [Range(0.0f, 0.5f)] public float torsoSupportClearance = 0.0f;
         [Tooltip("Position of the opposing support sphere along the chain's forward reach. Its radius remains capped by clearance from the other chain.")]
         [Range(0.05f, 0.95f)] public float opposingColliderCenter = 0.5f;
+
+        [Header("Arm collision")]
+        [Tooltip("Register existing PhysBone colliders on the Humanoid upper arms and forearms, excluding the hands, with the selected PhysBones.")]
+        public bool useArmColliders = true;
+        [Tooltip("Objects whose PhysBone colliders also push the selected PhysBones, such as arm colliders on a non-Humanoid rig.")]
+        public List<Transform> additionalArmColliders = new List<Transform>();
+        [Tooltip("Release the opposing support while a breast is grabbed or an arm touches it, so it is not pinched between two colliders.")]
+        public bool releaseOpposingSupport = true;
 
         [Header("Contact with other players")]
         [Tooltip("How far another player's head or torso pushes the tip toward the body, as a fraction of forward reach. Hands already collide with the PhysBone directly. The shape follows through the PhysBone's Squish, so Max Squish and Minimum Compression Ratio still apply. Zero disables it and its menu toggle.")]

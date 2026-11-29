@@ -140,6 +140,8 @@ namespace SoftDeformPB.Editor
                     FindExistingPhysBone(context.AvatarRootObject.transform, setup, setup.leftBreast),
                     FindExistingPhysBone(context.AvatarRootObject.transform, setup, setup.rightBreast)
                 };
+                var leftChain = SoftDeformArmCollision.CaptureFitted(setup.leftBreast, primaryPhysBones[0]);
+                var rightChain = SoftDeformArmCollision.CaptureFitted(setup.rightBreast, primaryPhysBones[1]);
                 bool usesSharedGravitySensor = TryCreateSharedGravitySensors(
                     context.AvatarRootObject.transform,
                     setup,
@@ -166,6 +168,14 @@ namespace SoftDeformPB.Editor
                     "R",
                     limits != null);
                 var allSides = context.GetState<SoftDeformBuildState>().Sides;
+                SoftDeformArmCollision.Side ArmSide(SoftDeformBuildState.Side side, string name, SoftDeformRigGeometry.Chain chain) =>
+                    new SoftDeformArmCollision.Side
+                    {
+                        Name = name, PhysBone = side.PhysBone, Prefix = side.Prefix,
+                        Frame = side.OriginalParent, MotionParent = side.MotionParent, Chain = chain
+                    };
+                SoftDeformArmCollision.Create(context, setup, SanitizeParameterPrefix(setup.parameterPrefix),
+                    ArmSide(allSides[allSides.Count - 2], "Left", leftChain), ArmSide(allSides[allSides.Count - 1], "Right", rightChain));
                 SoftDeformRuntimeSwitch.Create(context, setup, SanitizeParameterPrefix(setup.parameterPrefix), beforeSetup,
                     primaryPhysBones, allSides.Skip(allSides.Count - 2).ToArray());
                 int driverCount = setup.rootMotionMaxOffset > 0.0f ? 4 : 0;
@@ -301,6 +311,7 @@ namespace SoftDeformPB.Editor
                     var suffixes = new List<string>();
                     if (SoftDeformCompressionRig.Enabled(setup)) suffixes.AddRange(new[] { "_Inward", "_OuterTouch" });
                     if (SoftDeformBodyContact.Enabled(setup)) suffixes.Add(SoftDeformBodyContact.ParameterSuffix);
+                    if (setup.releaseOpposingSupport) suffixes.Add(SoftDeformArmCollision.TouchSuffix);
                     foreach (string suffix in suffixes)
                         if (avatar.GetComponentsInChildren<VRCContactReceiver>(true).Any(r => r.parameter == prefix + suffix))
                             throw BuildError(setup, $"Contact receiver already writes generated parameter '{prefix + suffix}'. Choose a distinct PhysBone parameter prefix.");

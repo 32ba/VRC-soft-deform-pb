@@ -213,6 +213,9 @@ namespace SoftDeformPB.Editor
                 Field("torsoSupportClearance", "Torso rest clearance");
                 Field("opposingColliderCoverage", "Opposing support coverage");
                 Field("opposingColliderCenter", "Opposing support position");
+                Field("useArmColliders", "Use arm colliders");
+                Field("additionalArmColliders", "Additional arm colliders");
+                Field("releaseOpposingSupport", "Release support when pinched");
                 Field("bodyContactDepth", "Push from other players");
             }
             if (Section(ref fitting, "ボーンと衣装の適合を確認 (Fit and diagnose)")) fit.Draw(setup);

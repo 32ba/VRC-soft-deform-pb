@@ -93,6 +93,13 @@ namespace SoftDeformPB.Editor
                         var constraint = target != null ? target.GetComponent<VRCRotationConstraint>() : null;
                         if (constraint != null) animatedWeights.Add(constraint);
                     }
+                    else if (binding.type == typeof(GameObject) && binding.propertyName == "m_IsActive")
+                    {
+                        // GetFloatValue does not read GameObject activity.
+                        Transform target = binding.path.Length == 0 ? root.transform : root.transform.Find(binding.path);
+                        if (target == null) continue;
+                        value = target.gameObject.activeSelf ? 1 : 0;
+                    }
                     else if (!AnimationUtility.GetFloatValue(root, binding, out value)) continue;
                     AnimationUtility.SetEditorCurve(clip, binding, AnimationCurve.Constant(0, ClipDuration, value));
                 }

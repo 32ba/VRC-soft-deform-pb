@@ -124,7 +124,9 @@ namespace SoftDeformPB.Editor
         {
             // Follow attachment motion, not the opposite outer PhysBone's solved
             // tip. This avoids a circular dependency between the two primary chains.
-            var surface = NewCollider(owner.Root.parent, "SoftDeformPB Opposing Surface " + side);
+            // A generated gate lets grabs and arm contact release this support at runtime.
+            var gate = owner.Root.parent.Find(SoftDeformArmCollision.GatePrefix + side);
+            var surface = NewCollider(gate != null ? gate : owner.Root.parent, "SoftDeformPB Opposing Surface " + side);
             surface.transform.position = plan.Center;
             surface.shapeType = VRCPhysBoneColliderBase.ShapeType.Sphere;
             surface.radius = plan.Radius / SoftDeformRigGeometry.MaximumScale(surface.transform);

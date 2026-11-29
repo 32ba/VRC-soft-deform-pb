@@ -88,8 +88,8 @@ namespace SoftDeformPB.Tests.Editor
 
             AnimatorController fx = Fx();
             var generated = fx.layers.Where(layer => layer.stateMachine.states.Any(s => s.state.name == "Soft Deform Off")).ToArray();
-            // Body contact, shape, posture root, and parallel retention for each side.
-            Assert.That(generated, Has.Length.EqualTo(8));
+            // Opposing support, body contact, shape, posture root, and parallel retention for each side.
+            Assert.That(generated, Has.Length.EqualTo(10));
             foreach (var layer in generated)
             {
                 var states = layer.stateMachine.states.Select(s => s.state).ToArray();
