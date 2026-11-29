@@ -16,13 +16,19 @@ namespace SoftDeformPB.Editor
 {
     internal sealed class SoftDeformLivePreview : IDisposable
     {
+        internal const string AssetDirectoryPrefix = "Assets/SoftDeformPB_Preview_";
+        // Directories used by previews alive in this domain. A reload clears it with the previews.
+        private static readonly HashSet<string> LiveAssetDirectories = new HashSet<string>();
+
         internal GameObject Avatar { get; private set; }
         private readonly Object[] ownedAssets;
+        private readonly string assetDirectory;
 
-        private SoftDeformLivePreview(GameObject avatar, Object[] assets)
+        private SoftDeformLivePreview(GameObject avatar, Object[] assets, string assetDirectory)
         {
             Avatar = avatar;
             ownedAssets = assets;
+            this.assetDirectory = assetDirectory;
         }
 
         internal static GameObject CreateTemplate(GameObject source)
@@ -56,37 +62,54 @@ namespace SoftDeformPB.Editor
         {
             if (template == null) throw new InvalidOperationException("確認用の元データがありません。Play Modeを終了して確認を開始してください。");
             var borrowedAssets = new HashSet<Object>(EditorUtility.CollectDependencies(new Object[] { template }));
-            GameObject clone = Object.Instantiate(template);
-            clone.name = template.name + " · SoftDeformPB Preview";
-            clone.hideFlags = HideFlags.DontSave;
-            RemoveActivators(clone);
+            // HideAndDontSave detaches inactive objects from the scene in Play Mode.
+            // NDMF needs a valid scene for its report; this parent is destroyed in finally.
+            var holder = new GameObject("SoftDeformPB Preview Build") { hideFlags = HideFlags.HideInHierarchy };
+            holder.SetActive(false);
+            GameObject clone = null;
+            // Some NDMF plugins use AssetContainer directly. Each preview needs its own real
+            // container so rebuilding cannot overwrite assets still used by the previous preview.
+            string assetDirectory = AssetDirectoryPrefix + Guid.NewGuid().ToString("N");
+            LiveAssetDirectories.Add(assetDirectory);
             try
             {
+                clone = Object.Instantiate(template, holder.transform, true);
+                clone.name = template.name + " · SoftDeformPB Preview";
+                clone.hideFlags = HideFlags.DontSave;
+                RemoveActivators(clone);
+                // Optimizers inspect activeSelf and would remove an entirely inactive avatar.
+                // The inactive parent still prevents Awake/OnEnable while the copy is built.
+                clone.SetActive(true);
                 SoftDeformPBSetup setup = clone.GetComponentInChildren<SoftDeformPBSetup>(true);
                 if (setup == null) throw new InvalidOperationException("確認用コピーにSetupがありません。");
                 settings.Apply(setup);
-                using (new OverrideTemporaryDirectoryScope(null))
+                using (new OverrideTemporaryDirectoryScope(assetDirectory))
                 {
                     if (!AvatarProcessor.ProcessAvatar(clone, AmbientPlatform.CurrentPlatform).Successful)
-                        throw new InvalidOperationException("アバターの生成に失敗しました。Consoleのビルドエラーを確認してください。");
+                        throw new InvalidOperationException("アバターの生成に失敗しました。NDMF Consoleのビルドエラーを確認してください。");
                 }
                 // The SDK can bind parameters before our motion graph is connected.
                 Animator animator = clone.GetComponent<Animator>();
                 RuntimeAnimatorController fx = FindFxController(clone);
                 if (animator != null && fx != null) animator.runtimeAnimatorController = fx;
-                return new SoftDeformLivePreview(clone, CollectOwnedAssets(clone, borrowedAssets));
+                clone.SetActive(false);
+                clone.transform.SetParent(null, true);
+                return new SoftDeformLivePreview(clone, CollectOwnedAssets(clone, borrowedAssets), assetDirectory);
             }
             catch
             {
                 var assets = CollectOwnedAssets(clone, borrowedAssets);
                 Object.DestroyImmediate(clone);
                 foreach (Object asset in assets) if (asset != null) Object.DestroyImmediate(asset);
+                DeleteAssetDirectory(assetDirectory);
                 throw;
             }
+            finally { Object.DestroyImmediate(holder); }
         }
 
         private static Object[] CollectOwnedAssets(GameObject clone, HashSet<Object> borrowedAssets)
         {
+            if (clone == null) return Array.Empty<Object>();
             return EditorUtility.CollectDependencies(new Object[] { clone })
                 .Where(asset => asset != null && !(asset is GameObject) && !(asset is Component) &&
                                 !EditorUtility.IsPersistent(asset) && !borrowedAssets.Contains(asset))
@@ -207,6 +230,37 @@ namespace SoftDeformPB.Editor
             if (Avatar != null) { Avatar.SetActive(false); Object.DestroyImmediate(Avatar); }
             Avatar = null;
             foreach (Object asset in ownedAssets) if (asset != null) Object.DestroyImmediate(asset);
+            // ownedAssets excludes persistent objects, so assets NDMF saved into the container
+            // are released here. Delete after the avatar so nothing live still references them.
+            DeleteAssetDirectory(assetDirectory);
+        }
+
+        private static void DeleteAssetDirectory(string directory)
+        {
+            LiveAssetDirectories.Remove(directory);
+            if (AssetDatabase.IsValidFolder(directory)) AssetDatabase.DeleteAsset(directory);
+        }
+
+        [InitializeOnLoadMethod]
+        private static void RegisterStaleAssetCleanup()
+        {
+            // A crash or an interrupted Play Mode can skip Dispose. Previews only live in Play Mode,
+            // so any directory not owned by this domain is stale once the Editor is back in Edit Mode.
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state == PlayModeStateChange.EnteredEditMode) DeleteStaleAssetDirectories();
+            };
+            EditorApplication.delayCall += () =>
+            {
+                if (!EditorApplication.isPlayingOrWillChangePlaymode) DeleteStaleAssetDirectories();
+            };
+        }
+
+        internal static void DeleteStaleAssetDirectories()
+        {
+            foreach (string folder in AssetDatabase.GetSubFolders("Assets"))
+                if (folder.StartsWith(AssetDirectoryPrefix, StringComparison.Ordinal) && !LiveAssetDirectories.Contains(folder))
+                    AssetDatabase.DeleteAsset(folder);
         }
     }
 }

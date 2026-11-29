@@ -1,5 +1,8 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
+using nadena.dev.ndmf;
 using NUnit.Framework;
 using SoftDeformPB.Editor;
 using UnityEditor;
@@ -13,8 +16,75 @@ using VRC.SDK3.Dynamics.Contact.Components;
 using VRC.SDK3.Dynamics.PhysBone.Components;
 using Object = UnityEngine.Object;
 
+[assembly: ExportsPlugin(typeof(SoftDeformPB.Tests.Editor.LivePreviewCompatibilityProbe))]
+
 namespace SoftDeformPB.Tests.Editor
 {
+    public sealed class SoftDeformPlayPreviewTests
+    {
+        [UnityTest]
+        public IEnumerator Rebuilding_InPlayModeKeepsAValidScene()
+        {
+            yield return new EnterPlayMode();
+            var avatar = new GameObject("Play preview scene test");
+            avatar.SetActive(false);
+            GameObject template = null;
+            try
+            {
+                avatar.AddComponent<Animator>();
+                var descriptor = avatar.AddComponent<VRCAvatarDescriptor>();
+                descriptor.specialAnimationLayers = Array.Empty<VRCAvatarDescriptor.CustomAnimLayer>();
+                var setup = avatar.AddComponent<SoftDeformPBSetup>();
+                Transform Breast(string name, float x)
+                {
+                    var bone = new GameObject(name).transform;
+                    bone.SetParent(avatar.transform, false);
+                    bone.localPosition = new Vector3(x, .1f, .1f);
+                    var end = new GameObject(name + " End").transform;
+                    end.SetParent(bone, false);
+                    end.localPosition = Vector3.forward * .12f;
+                    bone.gameObject.AddComponent<VRCPhysBone>();
+                    return bone;
+                }
+                setup.leftBreast = Breast("Left", -.1f);
+                setup.rightBreast = Breast("Right", .1f);
+                setup.responseSamples = 3;
+                template = SoftDeformLivePreview.CreateTemplate(avatar);
+                using (var preview = SoftDeformLivePreview.Build(template, SoftDeformPreviewSettings.Capture(setup)))
+                {
+                    Assert.That(preview.Avatar.scene.IsValid(), Is.True);
+                    Assert.That(preview.Avatar.transform.parent, Is.Null);
+                    Assert.That(preview.Avatar.activeSelf, Is.False);
+                    Assert.That(SoftDeformLivePreview.FindFxController(preview.Avatar), Is.Not.Null);
+                }
+                using (var settings = new SerializedObject(template.GetComponent<SoftDeformPBSetup>()))
+                    Assert.That(settings.FindProperty("motionPull").editable, Is.True);
+                Assert.That(setup.leftBreast, Is.Not.Null);
+            }
+            finally
+            {
+                if (template != null) Object.DestroyImmediate(template);
+                Object.DestroyImmediate(avatar);
+            }
+        }
+
+        [UnityTearDown]
+        public IEnumerator ExitPlayMode()
+        {
+            if (Application.isPlaying) yield return new UnityEngine.TestTools.ExitPlayMode();
+        }
+    }
+
+    public sealed class LivePreviewCompatibilityProbe : Plugin<LivePreviewCompatibilityProbe>
+    {
+        internal static Action<BuildContext> Inspect;
+        public override string QualifiedName => "net.32ba.soft-deform-pb.tests.preview-compatibility";
+        protected override void Configure()
+        {
+            InPhase(BuildPhase.Generating).Run("Check preview build compatibility", context => Inspect?.Invoke(context));
+        }
+    }
+
     public sealed class SoftDeformLivePreviewTests
     {
         private GameObject avatar, template;
@@ -54,6 +124,7 @@ namespace SoftDeformPB.Tests.Editor
         [TearDown]
         public void Cleanup()
         {
+            LivePreviewCompatibilityProbe.Inspect = null;
             if (template != null) Object.DestroyImmediate(template);
             if (setup != null) Undo.ClearUndo(setup);
             if (avatar != null) Object.DestroyImmediate(avatar);
@@ -152,6 +223,143 @@ namespace SoftDeformPB.Tests.Editor
             Assert.That(EditorJsonUtility.ToJson(setup), Is.EqualTo(sourceBefore));
             Assert.That(EditorJsonUtility.ToJson(template.GetComponent<SoftDeformPBSetup>()), Is.EqualTo(templateBefore));
             Assert.That(left.pull, Is.EqualTo(.7f)); Assert.That(right.pull, Is.EqualTo(.9f));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Rebuilding_ProvidesIsolatedAssetContainersAndCleansUpAfterSuccessOrFailure(bool failRebuild)
+        {
+            template = SoftDeformLivePreview.CreateTemplate(avatar);
+            var settings = SoftDeformPreviewSettings.Capture(setup);
+            var directories = new List<string>();
+            LivePreviewCompatibilityProbe.Inspect = context =>
+            {
+                Assert.That(context.AvatarRootObject.activeSelf, Is.True,
+                    "Optimizers must see an enabled avatar, even while runtime activation is suppressed.");
+                Assert.That(context.AvatarRootObject.activeInHierarchy, Is.False);
+                Assert.That(context.AssetContainer, Is.Not.Null);
+                string path = AssetDatabase.GetAssetPath(context.AssetContainer);
+                directories.Add(string.Join("/", path.Split('/').Take(2)));
+                // FloorAdjuster and other plugins write directly into this container.
+                AssetDatabase.AddObjectToAsset(new AnimationClip { name = "Compatibility probe" }, context.AssetContainer);
+                if (failRebuild && directories.Count == 2) throw new InvalidOperationException("Test plugin build failure");
+            };
+            bool previous = LogAssert.ignoreFailingMessages;
+            try
+            {
+                using (var first = SoftDeformLivePreview.Build(template, settings))
+                {
+                    if (failRebuild)
+                    {
+                        LogAssert.ignoreFailingMessages = true;
+                        Assert.Throws<InvalidOperationException>(() => SoftDeformLivePreview.Build(template, settings));
+                    }
+                    else
+                    {
+                        using (var second = SoftDeformLivePreview.Build(template, settings))
+                            Assert.That(AssetDatabase.IsValidFolder(directories[0]), Is.True);
+                    }
+                    Assert.That(directories.Count, Is.EqualTo(2));
+                    Assert.That(directories[1], Is.Not.EqualTo(directories[0]));
+                    Assert.That(AssetDatabase.IsValidFolder(directories[0]), Is.True);
+                    Assert.That(AssetDatabase.IsValidFolder(directories[1]), Is.False);
+                    Assert.That(first.Avatar, Is.Not.Null);
+                    Assert.That(first.Avatar.activeSelf, Is.False);
+                    Assert.That(first.Avatar.transform.parent, Is.Null);
+                    Assert.That(SoftDeformLivePreview.FindFxController(first.Avatar), Is.Not.Null);
+                }
+                Assert.That(AssetDatabase.IsValidFolder(directories[0]), Is.False);
+                Assert.That(template.GetComponent<SoftDeformPBSetup>(), Is.Not.Null);
+                Assert.That(avatar.activeSelf, Is.True);
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = previous;
+                LivePreviewCompatibilityProbe.Inspect = null;
+            }
+        }
+
+        [Test]
+        public void AvatarOptimizer_PreservesPreviewMeshesAndPhysBones()
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("Avatar Optimizer mesh processing requires a graphics device; omit -nographics.");
+            Type optimizer = TypeCache.GetTypesDerivedFrom<Component>().FirstOrDefault(type =>
+                type.FullName == "Anatawa12.AvatarOptimizer.TraceAndOptimize");
+            if (optimizer == null) Assert.Ignore("Avatar Optimizer is needed for this integration test.");
+            avatar.AddComponent(optimizer);
+            var mesh = new Mesh
+            {
+                name = "Preview skin",
+                vertices = new[] { new Vector3(-.1f, 0, 0), new Vector3(.1f, 0, 0), new Vector3(0, .1f, .1f) },
+                triangles = new[] { 0, 1, 2 },
+                boneWeights = new[]
+                {
+                    new BoneWeight { boneIndex0 = 0, weight0 = 1 },
+                    new BoneWeight { boneIndex0 = 1, weight0 = 1 },
+                    new BoneWeight { boneIndex0 = 0, weight0 = .5f, boneIndex1 = 1, weight1 = .5f }
+                },
+                bindposes = new[] { left.transform.worldToLocalMatrix, right.transform.worldToLocalMatrix }
+            };
+            var material = new Material(Shader.Find("Standard"));
+            var skin = new GameObject("Body").AddComponent<SkinnedMeshRenderer>();
+            skin.transform.SetParent(avatar.transform, false);
+            skin.sharedMesh = mesh;
+            skin.sharedMaterial = material;
+            skin.bones = new[] { left.transform, right.transform };
+            skin.rootBone = left.transform.parent;
+            try
+            {
+                template = SoftDeformLivePreview.CreateTemplate(avatar);
+                using (var preview = SoftDeformLivePreview.Build(template, SoftDeformPreviewSettings.Capture(setup)))
+                {
+                    Assert.That(preview.Avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                        .Sum(renderer => renderer.sharedMesh.vertexCount), Is.GreaterThanOrEqualTo(3));
+                    Assert.That(preview.Avatar.GetComponentsInChildren<VRCPhysBone>(true)
+                        .Count(bone => bone.parameter == "SoftDeformPB_L" || bone.parameter == "SoftDeformPB_R"), Is.EqualTo(2));
+                }
+                Assert.That(mesh != null, Is.True, "The source mesh must survive preview disposal.");
+                Assert.That(material != null, Is.True, "The source material must survive preview disposal.");
+            }
+            finally
+            {
+                if (mesh != null) Object.DestroyImmediate(mesh);
+                if (material != null) Object.DestroyImmediate(material);
+            }
+        }
+
+        [Test]
+        public void StaleAssetCleanup_RemovesOrphanedDirectoriesButKeepsLivePreviews()
+        {
+            string staleName = SoftDeformLivePreview.AssetDirectoryPrefix.Substring("Assets/".Length) + "stale_test";
+            string stale = "Assets/" + staleName;
+            if (!AssetDatabase.IsValidFolder(stale)) AssetDatabase.CreateFolder("Assets", staleName);
+            var unrelated = "Assets/SoftDeformPB_PreviewKeep_test";
+            if (!AssetDatabase.IsValidFolder(unrelated)) AssetDatabase.CreateFolder("Assets", "SoftDeformPB_PreviewKeep_test");
+            template = SoftDeformLivePreview.CreateTemplate(avatar);
+            string live = null;
+            LivePreviewCompatibilityProbe.Inspect = context =>
+            {
+                string path = AssetDatabase.GetAssetPath(context.AssetContainer);
+                live = string.Join("/", path.Split('/').Take(2));
+            };
+            try
+            {
+                using (SoftDeformLivePreview.Build(template, SoftDeformPreviewSettings.Capture(setup)))
+                {
+                    SoftDeformLivePreview.DeleteStaleAssetDirectories();
+                    Assert.That(AssetDatabase.IsValidFolder(stale), Is.False);
+                    Assert.That(AssetDatabase.IsValidFolder(unrelated), Is.True);
+                    Assert.That(live, Is.Not.Null);
+                    Assert.That(AssetDatabase.IsValidFolder(live), Is.True);
+                }
+                Assert.That(AssetDatabase.IsValidFolder(live), Is.False);
+            }
+            finally
+            {
+                if (AssetDatabase.IsValidFolder(stale)) AssetDatabase.DeleteAsset(stale);
+                AssetDatabase.DeleteAsset(unrelated);
+            }
         }
 
         [Test]
