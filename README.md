@@ -1,7 +1,7 @@
 # Soft Deform PB
 
 Soft Deform PB adds soft deformation and posture response to existing breast
-PhysBones on VRChat PC avatars. Version: `0.0.2`.
+PhysBones on VRChat PC avatars. Version: `0.0.3`.
 
 ## Requirements
 
@@ -48,6 +48,26 @@ scale are not used to reshape the PhysBone radius along the chain.
 
 - [Tuning workflow](Docs~/motion-tuning.md)
 - [Motion preview and comparison](Docs~/motion-quality-check.md)
+
+## In-game menu and contacts
+
+By default the build installs a **Soft Deform PB** submenu with synced, saved
+toggles. Each toggle uses one synced Bool parameter:
+
+- **柔らか変形OFF** returns the selected bones to plain PhysBones.
+- **PhysBone OFF** also disables those PhysBones.
+- **他の人との接触OFF** turns off pushing by other players.
+
+Disable **In-game menu** to omit the submenu and its parameters.
+
+Other players' hands collide with the PhysBones directly. Their heads and
+torsos are detected with contacts and push the PhysBones toward the body. Set
+the depth with **Push from other players**, or set it to zero to disable this
+push. Existing colliders on the Humanoid upper arms and forearms also push the
+PhysBones, and you can add more colliders manually. The opposing support is
+released while a breast is grabbed or touched by an arm. This keeps the breast
+from being pinched between two colliders. Contacts are evaluated on each
+client, so these features use no additional synced parameters.
 
 ## Scope
 
