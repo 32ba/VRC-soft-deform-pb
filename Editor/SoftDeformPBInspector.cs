@@ -219,6 +219,7 @@ namespace SoftDeformPB.Editor
             {
                 Field("responseSamples", "Shape response samples");
                 Field("parameterPrefix");
+                Field("generateMenu", "In-game menu");
                 EditorGUILayout.HelpBox("主な揺れと付け根の力を試験用の値に戻します。元の揺れの維持と力の選択も解除します。ボーン、形、余韻、方向別の量、衝突設定は維持します。", MessageType.None);
                 if (GUILayout.Button("重力試験用の初期値に戻す"))
                 {

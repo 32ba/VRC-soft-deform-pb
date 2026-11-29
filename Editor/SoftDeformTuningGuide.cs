@@ -74,7 +74,8 @@ namespace SoftDeformPB.Editor
             { "opposingColliderCoverage", new Entry("反対側の支えの大きさ", "要求する支えが小さい", "要求する支えが大きい。静止時に接触しない範囲で制限") },
             { "opposingColliderCenter", new Entry("反対側の支えの位置", "付け根側に置く", "先端側に置く") },
             { "responseSamples", new Entry("形の応答のサンプル数", "生成するカーブが粗い", "細かく補間する。物理のフレームレートは変わらない") },
-            { "parameterPrefix", new Entry("生成パラメーターの接頭辞", "生成する名前を識別するもの。揺れの見た目には影響しません。") }
+            { "parameterPrefix", new Entry("生成パラメーターの接頭辞", "生成する名前を識別するもの。揺れの見た目には影響しません。") },
+            { "generateMenu", new Entry("ゲーム内メニューを追加", "ON: 『柔らか変形OFF』『PhysBone OFF』の切り替えを追加。同期パラメーターを2つ使います。") }
         };
 
         private static readonly string[] Goals =

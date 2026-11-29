@@ -125,6 +125,10 @@ namespace SoftDeformPB
         [Header("Generated parameter prefix")]
         public string parameterPrefix = "SoftDeformPB";
 
+        [Header("In-game menu")]
+        [Tooltip("Install a Soft Deform PB submenu with synced, saved toggles: one returns the selected bones to plain PhysBones, the other also disables them. Uses two synced Bool parameters.")]
+        public bool generateMenu = true;
+
         public void UseGravityTrialDefaults()
         {
             preserveExistingMotion = false;
